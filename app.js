@@ -1,389 +1,119 @@
-// Datos técnicos del Flujo Principal (WF1 - Atención WhatsApp)
-const NODES_DATA = {
-  "webhook": {
-    tag: "WEBHOOK · ENTRADA",
-    latency: "~45 ms",
-    title: "Webhook Meta + Verificación",
-    desc: "Recibe eventos POST desde WhatsApp Cloud API (v19.0), valida el challenge de suscripción de Meta y responde HTTP 200 OK de forma inmediata para evitar reintentos duplicados.",
-    nodes: "Webhook → Is Verification → Respond Challenge / Respond OK → If",
-    rule: "Descarta notificaciones de estado (leído, entregado) y deja pasar únicamente mensajes válidos de texto o nota de voz."
-  },
-  "router-tipo": {
-    tag: "SWITCH · CLASIFICACIÓN",
-    latency: "~5 ms",
-    title: "Router Tipo Mensaje",
-    desc: "Inspecciona el payload entrante y bifurca automáticamente los mensajes de texto directo hacia el control de modo y los audios hacia el pipeline de transcripción.",
-    nodes: "Router Tipo Mensaje (Switch v3.2)",
-    rule: "Mantiene un contrato de datos unificado para que el agente IA procese ambos canales sin duplicar prompts."
-  },
-  "whisper": {
-    tag: "GROQ AI · VOZ A TEXTO",
-    latency: "~680 ms",
-    title: "Pipeline Audio → Whisper Large v3",
-    desc: "Consulta el endpoint de media de Graph API, descarga el binario del audio de WhatsApp, lo transcribe en español con Whisper v3 y lo normaliza como texto.",
-    nodes: "Obtener URL Audio → Descargar Audio → Transcribir Groq → Normalizar Audio",
-    rule: "Etiqueta el texto con [AUDIO TRANSCRITO] para que el modelo entienda que el cliente habló por nota de voz."
-  },
-  "modo-chat": {
-    tag: "GUARD · GOBERNANZA",
-    latency: "~190 ms",
-    title: "Check_Modo_Chat (BOT / HUMANO)",
-    desc: "Consulta en tiempo real el estado de la conversación antes de invocar al LLM. Si un asesor activó el modo Humano en la bandeja, el bot guarda silencio.",
-    nodes: "Check_Modo_Chat → If1 (skip_bot)",
-    rule: "Incluye fallback automático a modo BOT en caso de latencia externa para nunca dejar un cliente sin respuesta."
-  },
-  "prompt-precios": {
-    tag: "JS + CACHE · DATOS EN VIVO",
-    latency: "~120 ms (caché 5m)",
-    title: "Precios en Vivo + Memoria Conversacional",
-    desc: "Extrae precios por escala (Pyme, Mayorista, Distribuidor) y disponibilidad de inventario, y ensambla el historial de los últimos 20 turnos por teléfono.",
-    nodes: "Code in JavaScript ($getWorkflowStaticData)",
-    rule: "Escala automáticamente a tarifa Distribuidor cuando el cliente solicita más de 1.000 unidades o 3+ pacas."
-  },
-  "claude-parse": {
-    tag: "CLAUDE · INFERENCIA",
-    latency: "~1.1 s",
-    title: "Inferencia Comercial + Parseo de Tags",
-    desc: "Genera una respuesta natural orientada a cierre y extrae etiquetas estructuradas internas ([DATOS: ...] y acciones multimedia) sin exponerlas al cliente.",
-    nodes: "HTTP Request (Claude Haiku 4.5) → Parsear Respuesta",
-    rule: "Restringe a máximo 1 acción multimedia por turno para mantener una conversación limpia y humana."
-  },
-  "whatsapp-out": {
-    tag: "WHATSAPP · SALIDA",
-    latency: "~210 ms",
-    title: "Guardar Historial + Enviar WhatsApp",
-    desc: "Actualiza la ventana de contexto de la conversación y despacha el texto limpio al cliente a través de WhatsApp Cloud API.",
-    nodes: "Guardar Historial → Enviar WhatsApp",
-    rule: "Garantiza que el mensaje principal llegue antes que cualquier documento o catálogo adjunto."
-  },
-  "crm-actions": {
-    tag: "PARALELO · CRM & MEDIA",
-    latency: "~340 ms",
-    title: "CRM Leads + Bitácora + Router Acciones",
-    desc: "Ejecuta tres ramas simultáneas: actualiza la ficha del lead por teléfono, registra la conversación completa y envía catálogos, videos, documentos legales o QR de pago.",
-    nodes: "Registrar Lead + Registrar Mensaje + Router Acciones → Enviar Archivo",
-    rule: "Actualiza automáticamente la etapa del embudo (Interesado → Calificado → Cliente) con cada interacción."
-  }
-};
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
-// Casos reales reconstruidos (datos sensibles anonimizados para portafolio público)
-const CASES_DATA = {
-  "cotizacion": {
-    title: "Cotización mayorista instantánea en chat ($26.2M COP)",
-    desc: "Un comprador industrial en Cúcuta solicita 10.000 unidades mensuales. El agente aplica tarifa por volumen, calcula subtotal, IVA (19%) y flete a destino en menos de 3 segundos.",
-    kpis: [
-      { value: "$26.236.900", label: "Total cotizado en un turno" },
-      { value: "10.000 uds", label: "Flexipack 1.180 ml Blanco" }
-    ],
-    bullets: [
-      "Detección automática de volumen recurrente (10.000 uds/mes) y aplicación de tarifa preferencial.",
-      "Desglose transparente de precio unitario ($2.101), subtotal ($21.010.000), IVA ($3.991.900) y flete ($1.235.000).",
-      "Pregunta directa de cierre para convertir la cotización en orden firme."
-    ],
-    chat: {
-      peer: "Distribuidora N. de S.",
-      sub: "Cúcuta · Cliente B2B Mayorista",
-      initials: "ND",
-      mode: "bot",
-      statusBanner: "Cotización calculada con reglas de volumen y flete a Cúcuta",
-      messages: [
-        {
-          type: "out",
-          text: "¿Cuántas unidades exactas vas a pedir para esta orden y a qué ciudad despachamos? Con eso te doy el precio por unidad y la cotización completa.",
-          time: "16:36 · BOT"
-        },
-        {
-          type: "in",
-          text: "10 mil mensual para Cúcuta N De . S",
-          time: "16:37"
-        },
-        {
-          type: "out",
-          text: "Perfecto. 10 mil unidades mensuales del Flexipack 1.180 ml blanco para Cúcuta. Te armo la cotización:
-
-• Flexipack 1.180 ml Blanco — 10.000 uds × $2.101 = $21.010.000
-• Subtotal: $21.010.000
-• IVA (19%): $3.991.900
-• Flete a Cúcuta: $1.235.000
-• TOTAL: $26.236.900
-
-¿Confirmamos para crear el pedido?",
-          time: "16:37 · BOT"
-        }
-      ]
-    }
-  },
-  "alerta": {
-    title: "Alerta de Lead Caliente & Creación de Orden",
-    desc: "Cuando el sistema detecta un pedido de alto volumen o la confirmación de compra, dispara notificaciones estructuradas en Telegram con el resumen ejecutivo y el código de orden.",
-    kpis: [
-      { value: "SP-20260601", label: "Orden generada automáticamente" },
-      { value: "Tiempo real", label: "Notificación a gerencia comercial" }
-    ],
-    bullets: [
-      "Clasificación automática como 'Lead caliente — cliente con cantidad grande (10.000 und)'.",
-      "Enlace directo a la bandeja operativa para supervisar o intervenir la conversación.",
-      "Registro completo de facturación, ciudad de destino y estado de transporte."
-    ],
-    chat: {
-      peer: "Alertas Comerciales B2B",
-      sub: "Bot de Notificaciones · Telegram",
-      initials: "AC",
-      mode: "bot",
-      statusBanner: "Lead calificado y pedido registrado en el sistema operativo",
-      messages: [
-        {
-          type: "system-alert",
-          text: "🔥 LEAD CALIENTE — Cliente con cantidad grande (10.000 und)
-
-Empresa: Distribuidora N. de S. (Cúcuta)
-Producto: 10.000 × Flexipack 1.180 ml Blanco
-Total cotizado: $26.236.900 COP
-Acción: Abrir bandeja operativa para seguimiento",
-          time: "16:37 · ALERTA"
-        },
-        {
-          type: "system-alert",
-          text: "🛒 PEDIDO CREADO — SP-20260601-2146
-
-Cliente: Representante Comercial · Cúcuta
-Entrega: Domicilio urbano · Flete incluido en factura
-Estado: Listo para verificación y despacho",
-          time: "16:42 · ORDEN"
-        }
-      ]
-    }
-  },
-  "handoff": {
-    title: "Bandeja Híbrida: Control Bot ↔ Humano",
-    desc: "El equipo comercial visualiza cada conversación en una interfaz web dedicada y puede alternar entre modo Bot y modo Humano con un clic sin interrumpir el hilo del cliente.",
-    kpis: [
-      { value: "1 clic", label: "Cambio de control Bot / Humano" },
-      { value: "0 choques", label: "Bloqueo automático de respuestas IA" }
-    ],
-    bullets: [
-      "El nodo Check_Modo_Chat verifica el estado antes de cada generación de Claude.",
-      "Mientras el asesor humano escribe, el bot registra el historial sin responder encima.",
-      "Al volver a modo Bot, la IA retoma el contexto actualizado de toda la conversación."
-    ],
-    chat: {
-      peer: "Bandeja Operativa · Smart Packaging",
-      sub: "Interfaz de Supervisión en Vivo",
-      initials: "BO",
-      mode: "human",
-      statusBanner: "Modo HUMANO activo — El bot está pausado mientras el asesor escribe",
-      messages: [
-        {
-          type: "in",
-          text: "Necesito confirmar tiempos de despacho para la primera paca y factura electrónica a nombre de la distribuidora.",
-          time: "16:39"
-        },
-        {
-          type: "system-alert",
-          text: "⚙️ Cambio de estado: BOT → HUMANO activado por asesor comercial.",
-          time: "16:40 · SISTEMA"
-        },
-        {
-          type: "out",
-          text: "Hola, te saluda el equipo comercial. Ya dejamos separada la producción y emitimos la factura electrónica hoy mismo para despachar mañana a primera hora.",
-          time: "16:41 · ASESOR"
-        }
-      ]
-    }
-  },
-  "seguimiento": {
-    title: "Seguimiento Reactivo & Cierre de Muestras",
-    desc: "El sistema mantiene contexto entre sesiones, corrige objeciones con naturalidad y entrega datos bancarios o QR de pago únicamente cuando el cliente confirma.",
-    kpis: [
-      { value: "20 turnos", label: "Memoria activa por cliente" },
-      { value: "Pago guiado", label: "Datos + QR + validación de soporte" }
-    ],
-    bullets: [
-      "Manejo natural de aclaraciones del cliente sin respuestas robóticas ni repetitivas.",
-      "Envío condicional de medios de pago y solicitud de comprobante para reservar lote.",
-      "Reactivación segmentada por industria (alimentos, lácteos, salsas, postres)."
-    ],
-    chat: {
-      peer: "Emprendimiento Alimentos",
-      sub: "Prospecto · Kit de Muestras",
-      initials: "EA",
-      mode: "bot",
-      statusBanner: "Pedido de kit generado y lote reservado pendiente de comprobante",
-      messages: [
-        {
-          type: "in",
-          text: "Hola, quiero pedir el kit de muestras para probar el sellado con salsas.",
-          time: "17:35"
-        },
-        {
-          type: "out",
-          text: "Listo, acabo de crear tu pedido del kit de muestras. Te paso los datos para la transferencia:
-
-Bancolombia · Cuenta de Ahorros
-Titular: Smart Packaging Colombia
-
-Cuando hagas la transferencia me mandas el comprobante por aquí y coordinamos el despacho. Te dejo el lote separado mientras me confirmas.",
-          time: "17:36 · BOT"
-        }
-      ]
-    }
-  }
-};
-
-// Inicializar interacción del diagrama n8n
-function initWorkflowDiagram() {
-  const nodes = document.querySelectorAll(".wf-node");
-  const filterBtns = document.querySelectorAll(".filter-btn");
-  const simulateBtn = document.getElementById("simulate-pulse");
-
-  const inspTag = document.getElementById("insp-tag");
-  const inspLatency = document.getElementById("insp-latency");
-  const inspTitle = document.getElementById("insp-title");
-  const inspDesc = document.getElementById("insp-desc");
-  const inspNodes = document.getElementById("insp-nodes");
-  const inspRule = document.getElementById("insp-rule");
-
-  function selectNode(nodeKey) {
-    const data = NODES_DATA[nodeKey];
-    if (!data) return;
-
-    nodes.forEach((n) => n.classList.toggle("active", n.dataset.node === nodeKey));
-    inspTag.textContent = data.tag;
-    inspLatency.textContent = data.latency;
-    inspTitle.textContent = data.title;
-    inspDesc.textContent = data.desc;
-    inspNodes.textContent = data.nodes;
-    inspRule.textContent = data.rule;
-  }
-
-  nodes.forEach((node) => {
-    node.addEventListener("click", () => selectNode(node.dataset.node));
+// Navegación móvil y acciones globales
+const menuToggle = $('.menu-toggle');
+if (menuToggle) {
+  menuToggle.addEventListener('click', () => {
+    const open = menuToggle.getAttribute('aria-expanded') !== 'true';
+    menuToggle.setAttribute('aria-expanded', String(open));
+    $('#main-nav')?.classList.toggle('open', open);
   });
-
-  filterBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const route = btn.dataset.route;
-      filterBtns.forEach((b) => b.classList.toggle("active", b === btn));
-
-      nodes.forEach((node) => {
-        const routes = (node.dataset.routes || "").split(" ");
-        node.classList.toggle("dimmed", !routes.includes(route));
-      });
-    });
-  });
-
-  if (simulateBtn) {
-    simulateBtn.addEventListener("click", () => {
-      const orderedKeys = [
-        "webhook",
-        "router-tipo",
-        "whisper",
-        "modo-chat",
-        "prompt-precios",
-        "claude-parse",
-        "whatsapp-out",
-        "crm-actions"
-      ];
-
-      // Reset filtros
-      filterBtns.forEach((b) => b.classList.toggle("active", b.dataset.route === "all"));
-      nodes.forEach((n) => n.classList.remove("dimmed", "pulse-step"));
-
-      orderedKeys.forEach((key, idx) => {
-        setTimeout(() => {
-          nodes.forEach((n) => n.classList.remove("pulse-step"));
-          const target = document.querySelector(`.wf-node[data-node="${key}"]`);
-          if (target) {
-            target.classList.add("pulse-step");
-            selectNode(key);
-          }
-          if (idx === orderedKeys.length - 1) {
-            setTimeout(() => {
-              nodes.forEach((n) => n.classList.remove("pulse-step"));
-            }, 900);
-          }
-        }, idx * 450);
-      });
-    });
-  }
+  $$('#main-nav a').forEach(link => link.addEventListener('click', () => {
+    menuToggle.setAttribute('aria-expanded', 'false');
+    $('#main-nav')?.classList.remove('open');
+  }));
 }
 
-// Inicializar vitrina de conversaciones reconstruidas
-function initCaseShowcase() {
-  const tabs = document.querySelectorAll(".case-tab");
-  const chatBox = document.getElementById("chat-showcase");
-  const detailsBox = document.getElementById("case-details");
-
-  function renderCase(caseKey) {
-    const item = CASES_DATA[caseKey];
-    if (!item) return;
-
-    tabs.forEach((t) => t.classList.toggle("active", t.dataset.case === caseKey));
-
-    const isHuman = item.chat.mode === "human";
-    const messagesHtml = item.chat.messages
-      .map((m) => {
-        const formattedText = m.text.replace(/\n/g, "<br>");
-        return `
-          <div class="msg ${m.type}">
-            <div>${formattedText}</div>
-            <span class="msg-time">${m.time}</span>
-          </div>
-        `;
-      })
-      .join("");
-
-    chatBox.innerHTML = `
-      <div class="chat-topbar">
-        <div class="chat-peer">
-          <div class="avatar-circle">${item.chat.initials}</div>
-          <div class="peer-meta">
-            <strong>${item.chat.peer}</strong>
-            <span>${item.chat.sub}</span>
-          </div>
-        </div>
-        <div class="mode-switch-ui">
-          <span class="mode-pill ${!isHuman ? "active-bot" : ""}">● Bot</span>
-          <span class="mode-pill ${isHuman ? "active-human" : ""}">● Humano</span>
-        </div>
-      </div>
-      <div class="chat-body">
-        ${messagesHtml}
-      </div>
-      <div class="chat-banner-status">
-        <span>${item.chat.statusBanner}</span>
-      </div>
-    `;
-
-    const kpisHtml = item.kpis
-      .map(
-        (k) => `
-        <div class="kpi-card">
-          <strong>${k.value}</strong>
-          <span>${k.label}</span>
-        </div>
-      `
-      )
-      .join("");
-
-    const bulletsHtml = item.bullets.map((b) => `<li>${b}</li>`).join("");
-
-    detailsBox.innerHTML = `
-      <h3>${item.title}</h3>
-      <p>${item.desc}</p>
-      <div class="kpi-strip">${kpisHtml}</div>
-      <ul class="bullet-list">${bulletsHtml}</ul>
-    `;
-  }
-
-  tabs.forEach((tab) => {
-    tab.addEventListener("click", () => renderCase(tab.dataset.case));
-  });
-
-  renderCase("cotizacion");
+const toast = $('.toast');
+let toastTimer;
+function notify(message) {
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
 }
+$$('[data-copy]').forEach(button => button.addEventListener('click', async () => {
+  const value = button.dataset.copy;
+  try {
+    await navigator.clipboard.writeText(value);
+    notify('Correo copiado al portapapeles');
+  } catch {
+    window.location.href = `mailto:${value}`;
+    notify('Abriendo tu aplicación de correo');
+  }
+}));
 
-document.addEventListener("DOMContentLoaded", () => {
-  initWorkflowDiagram();
-  initCaseShowcase();
-});
+// Arquitectura del workflow WF1: 30 nodos documentados en el export de n8n.
+const workflowNodes = [
+  {id:'webhook',name:'Webhook',kind:'ENTRADA',group:'Entrada',desc:'Recibe eventos entrantes de WhatsApp Cloud API y entrega el payload al flujo.',responsibility:'Punto de entrada de mensajes y eventos.',decision:'Separar el challenge de verificación de los eventos de mensajes.',nodes:'Webhook'},
+  {id:'verify',name:'Is Verification',kind:'ENTRADA',group:'Entrada',desc:'Identifica si la llamada corresponde al proceso de verificación del webhook.',responsibility:'Distinguir verificación de tráfico operativo.',decision:'No procesar un challenge como si fuera un mensaje de cliente.',nodes:'Is Verification'},
+  {id:'respond-challenge',name:'Respond Challenge',kind:'ENTRADA',group:'Entrada',desc:'Devuelve la respuesta solicitada por Meta durante la verificación de suscripción.',responsibility:'Completar el handshake del webhook.',decision:'Mantener la verificación como una ruta independiente.',nodes:'Respond Challenge'},
+  {id:'respond-ok',name:'Respond OK',kind:'ENTRADA',group:'Entrada',desc:'Confirma la recepción del evento webhook.',responsibility:'Responder al canal de entrada.',decision:'Separar la confirmación HTTP del procesamiento posterior.',nodes:'Respond OK'},
+  {id:'if',name:'If',kind:'LÓGICA',group:'Lógica',desc:'Evalúa las condiciones de entrada antes de continuar por la rama correspondiente.',responsibility:'Control de flujo condicional.',decision:'Usar condiciones explícitas para enrutar eventos.',nodes:'If'},
+  {id:'router',name:'Router Tipo Mensaje',kind:'LÓGICA',group:'Lógica',desc:'Clasifica el tipo de mensaje recibido para dirigir texto y audio a sus respectivos procesos.',responsibility:'Enrutamiento por tipo de contenido.',decision:'Compartir el procesamiento comercial posterior sin duplicar el agente.',nodes:'Router Tipo Mensaje'},
+  {id:'get-audio',name:'Obtener URL Audio',kind:'INTEGRACIÓN',group:'Multimedia',desc:'Solicita a la API de Meta la URL del archivo de audio entrante.',responsibility:'Resolver la ubicación del medio.',decision:'Obtener el recurso desde el identificador de media de WhatsApp.',nodes:'Obtener URL Audio'},
+  {id:'download-audio',name:'Descargar Audio',kind:'INTEGRACIÓN',group:'Multimedia',desc:'Descarga el archivo de audio para entregarlo al servicio de transcripción.',responsibility:'Preparar el archivo de voz.',decision:'Separar recuperación del archivo y transcripción.',nodes:'Descargar Audio'},
+  {id:'groq',name:'Transcribir Groq',kind:'IA',group:'Multimedia',desc:'Envía el audio al servicio de transcripción Groq con Whisper Large v3.',responsibility:'Convertir voz a texto.',decision:'Normalizar el audio como texto antes de entrar al flujo conversacional.',nodes:'Transcribir Groq'},
+  {id:'normalize-audio',name:'Normalizar Audio',kind:'LÓGICA',group:'Multimedia',desc:'Adapta el resultado de la transcripción al formato de mensaje que consume el resto del flujo.',responsibility:'Unificar el contrato de entrada.',decision:'Tratar el texto transcrito como una entrada conversacional.',nodes:'Normalizar Audio'},
+  {id:'mode',name:'Check_Modo_Chat',kind:'CONTROL',group:'Gobernanza',desc:'Consulta el modo de atención de la conversación antes de invocar al agente.',responsibility:'Respetar la decisión del equipo comercial.',decision:'Si el chat está en modo humano, el bot no debe responder.',nodes:'Check_Modo_Chat'},
+  {id:'if1',name:'If1',kind:'CONTROL',group:'Gobernanza',desc:'Evalúa la condición de control para decidir si la automatización continúa o se detiene.',responsibility:'Aplicar el estado Bot/Humano.',decision:'Evitar que el bot y el asesor respondan simultáneamente.',nodes:'If1'},
+  {id:'code',name:'Code in JavaScript',kind:'LÓGICA',group:'Motor comercial',desc:'Prepara datos y contexto de la conversación mediante lógica personalizada en JavaScript.',responsibility:'Preparar contexto para la generación.',decision:'Mantener reglas y transformación de datos fuera del prompt.',nodes:'Code in JavaScript'},
+  {id:'http',name:'HTTP Request',kind:'INTEGRACIÓN',group:'Motor comercial',desc:'Realiza la solicitud al modelo de lenguaje mediante una integración HTTP.',responsibility:'Conectar el motor conversacional con el proveedor de IA.',decision:'Usar la respuesta del modelo como una parte del flujo, no como sustituto de la lógica operativa.',nodes:'HTTP Request'},
+  {id:'parse',name:'Parsear Respuesta',kind:'LÓGICA',group:'Motor comercial',desc:'Interpreta la salida del modelo y separa el texto dirigido al cliente de los datos y acciones estructuradas.',responsibility:'Convertir salida generativa en instrucciones consumibles.',decision:'No exponer etiquetas internas ni acciones al cliente.',nodes:'Parsear Respuesta'},
+  {id:'history',name:'Guardar Historial',kind:'DATOS',group:'Persistencia',desc:'Actualiza el historial conversacional utilizado para mantener continuidad entre turnos.',responsibility:'Persistencia del contexto conversacional.',decision:'Guardar el historial antes de continuar la respuesta.',nodes:'Guardar Historial'},
+  {id:'send',name:'Enviar WhatsApp',kind:'INTEGRACIÓN',group:'Salida',desc:'Envía al cliente el texto limpio a través de WhatsApp Cloud API.',responsibility:'Entregar la respuesta en el canal original.',decision:'Separar el mensaje conversacional de los envíos de archivos.',nodes:'Enviar WhatsApp'},
+  {id:'lead',name:'Registrar Lead',kind:'DATOS',group:'Persistencia',desc:'Registra o actualiza información del lead en Google Sheets.',responsibility:'Mantener datos comerciales estructurados.',decision:'Usar el teléfono y los datos extraídos para dar continuidad al registro.',nodes:'Registrar Lead'},
+  {id:'message',name:'Registrar Mensaje',kind:'DATOS',group:'Persistencia',desc:'Registra información de los mensajes para conservar trazabilidad de la interacción.',responsibility:'Bitácora de actividad conversacional.',decision:'Separar la ficha del lead del registro de mensajes.',nodes:'Registrar Mensaje'},
+  {id:'actions',name:'Router Acciones',kind:'LÓGICA',group:'Salida',desc:'Evalúa las acciones estructuradas de la respuesta para determinar si corresponde enviar un recurso.',responsibility:'Orquestar acciones comerciales adicionales.',decision:'Mantener los envíos multimedia bajo condiciones explícitas.',nodes:'Router Acciones'},
+  {id:'send-file',name:'Enviar Archivo',kind:'INTEGRACIÓN',group:'Salida',desc:'Envía el recurso o archivo indicado por la lógica de acciones.',responsibility:'Distribución de materiales comerciales.',decision:'Desacoplar el envío de documentos de la respuesta de texto.',nodes:'Enviar Archivo'},
+  {id:'extract-media',name:'Extract Media Info',kind:'LÓGICA',group:'Multimedia',desc:'Extrae los datos necesarios para procesar archivos multimedia recibidos.',responsibility:'Identificar el medio entrante.',decision:'Normalizar metadatos antes de recuperar el archivo.',nodes:'Extract Media Info'},
+  {id:'get-media',name:'Obtener URL Media',kind:'INTEGRACIÓN',group:'Multimedia',desc:'Solicita a Meta la URL del recurso multimedia asociado al mensaje.',responsibility:'Resolver el recurso de origen.',decision:'Usar el identificador del medio para obtener su URL.',nodes:'Obtener URL Media'},
+  {id:'download-media',name:'Descargar Media',kind:'INTEGRACIÓN',group:'Multimedia',desc:'Descarga el recurso multimedia desde la URL obtenida.',responsibility:'Recuperar el archivo original.',decision:'Separar la descarga de su almacenamiento posterior.',nodes:'Descargar Media'},
+  {id:'drive',name:'Upload to Drive',kind:'INTEGRACIÓN',group:'Multimedia',desc:'Carga el archivo recuperado en Google Drive.',responsibility:'Almacenamiento de archivos.',decision:'Guardar el recurso fuera del payload del webhook.',nodes:'Upload to Drive'},
+  {id:'payload',name:'Build Upload Payload',kind:'LÓGICA',group:'Multimedia',desc:'Construye la estructura de datos necesaria para continuar el procesamiento del archivo cargado.',responsibility:'Preparar la referencia del archivo.',decision:'Entregar un payload consistente a los siguientes pasos.',nodes:'Build Upload Payload'},
+  {id:'alert-if',name:'If Alerta Jose',kind:'CONTROL',group:'Alertas',desc:'Evalúa una condición para determinar si corresponde activar la notificación al responsable comercial.',responsibility:'Filtrar alertas relevantes.',decision:'Evitar notificaciones indiscriminadas.',nodes:'If Alerta Jose'},
+  {id:'notif-val',name:'Notif Val',kind:'INTEGRACIÓN',group:'Alertas',desc:'Envía una notificación a través de Telegram según las condiciones definidas en el flujo.',responsibility:'Aviso operativo al equipo.',decision:'Llevar oportunidades relevantes a un canal de seguimiento.',nodes:'Notif Val'},
+  {id:'notif-jose',name:'Notif jose',kind:'INTEGRACIÓN',group:'Alertas',desc:'Envía otra notificación de Telegram al responsable configurado.',responsibility:'Distribuir alertas al equipo comercial.',decision:'Separar destinatarios según la regla de negocio.',nodes:'Notif jose'},
+  {id:'human-log',name:'Registrar Mensaje Humano',kind:'DATOS',group:'Persistencia',desc:'Registra mensajes asociados a la intervención humana para conservar trazabilidad.',responsibility:'Incluir la actividad del asesor en el historial.',decision:'Mantener registro de la conversación incluso durante la atención manual.',nodes:'Registrar Mensaje Humano'}
+];
+
+function initWorkflow() {
+  const map = $('#workflow-map');
+  if (!map) return;
+  const groups = ['Entrada','Lógica','Multimedia','Motor comercial','Gobernanza','Persistencia','Salida','Alertas'];
+  groups.forEach(group => {
+    const items = workflowNodes.filter(node => node.group === group);
+    if (!items.length) return;
+    const section = document.createElement('section');
+    section.className = 'node-group-block';
+    const heading = document.createElement('h4'); heading.textContent = group;
+    const grid = document.createElement('div'); grid.className = 'node-grid';
+    items.forEach(node => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'diagram-node'; button.dataset.node = node.id;
+      const kind = document.createElement('span'); kind.className = 'diagram-kind'; kind.textContent = node.kind;
+      const name = document.createElement('strong'); name.textContent = node.name;
+      button.append(kind, name);
+      button.addEventListener('click', () => selectNode(node.id));
+      grid.append(button);
+    });
+    section.append(heading, grid); map.append(section);
+  });
+  function selectNode(id) {
+    const node = workflowNodes.find(item => item.id === id);
+    if (!node) return;
+    $$('.diagram-node', map).forEach(button => button.classList.toggle('selected', button.dataset.node === id));
+    $('#node-kind').textContent = `${node.kind} / ${node.group}`;
+    $('#node-title').textContent = node.name;
+    $('#node-description').textContent = node.desc;
+    $('#node-responsibility').textContent = node.responsibility;
+    $('#node-decision').textContent = node.decision;
+  }
+  selectNode('webhook');
+  const run = $('#run-flow');
+  if (run) run.addEventListener('click', () => {
+    if (run.dataset.running === 'true') return;
+    run.dataset.running = 'true'; run.disabled = true; run.textContent = 'Recorriendo componentes…';
+    const sequence = ['webhook','router','groq','mode','code','http','parse','send','lead','message','alert-if','notif-val'];
+    let index = 0;
+    const step = () => {
+      selectNode(sequence[index]); index++;
+      if (index < sequence.length) setTimeout(step, 430);
+      else { run.dataset.running = 'false'; run.disabled = false; run.innerHTML = 'Repetir recorrido <span>↗</span>'; }
+    };
+    step();
+  });
+}
+initWorkflow();
