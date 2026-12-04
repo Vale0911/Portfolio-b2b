@@ -69,52 +69,26 @@ const workflowNodes = [
   {id:'human-log',name:'Registrar Mensaje Humano',kind:'DATOS',group:'Persistencia',desc:'Registra mensajes asociados a la intervención humana para conservar trazabilidad.',responsibility:'Incluir la actividad del asesor en el historial.',decision:'Mantener registro de la conversación incluso durante la atención manual.',nodes:'Registrar Mensaje Humano'}
 ];
 
+const graphEdges = [["webhook", "verify"], ["verify", "respond-challenge"], ["verify", "respond-ok"], ["verify", "if"], ["if", "router"], ["router", "mode"], ["router", "get-audio"], ["router", "extract-media"], ["get-audio", "download-audio"], ["download-audio", "groq"], ["groq", "normalize-audio"], ["normalize-audio", "mode"], ["code", "http"], ["http", "parse"], ["parse", "history"], ["parse", "alert-if"], ["history", "send"], ["send", "lead"], ["send", "message"], ["send", "actions"], ["actions", "send-file"], ["mode", "if1"], ["if1", "human-log"], ["if1", "code"], ["extract-media", "get-media"], ["get-media", "download-media"], ["download-media", "payload"], ["drive", "respond-ok"], ["payload", "drive"], ["alert-if", "notif-val"], ["alert-if", "notif-jose"]];
+const graphPositions = {"webhook": [0, 2], "verify": [1, 2], "respond-challenge": [2, 0], "respond-ok": [3, 0], "if": [2, 2], "router": [3, 2], "get-audio": [4, 3], "download-audio": [5, 3], "groq": [6, 3], "normalize-audio": [7, 3], "mode": [8, 2], "if1": [9, 2], "human-log": [10, 0], "code": [10, 2], "http": [11, 2], "parse": [12, 2], "history": [13, 2], "send": [14, 2], "lead": [15, 0], "message": [15, 1], "actions": [15, 2], "send-file": [16, 2], "alert-if": [13, 3], "notif-val": [14, 3], "notif-jose": [14, 4], "extract-media": [4, 5], "get-media": [5, 5], "download-media": [6, 5], "payload": [7, 5], "drive": [8, 5]};
 function initWorkflow() {
-  const map = $('#workflow-map');
-  if (!map) return;
-  const groups = ['Entrada','Lógica','Multimedia','Motor comercial','Gobernanza','Persistencia','Salida','Alertas'];
-  groups.forEach(group => {
-    const items = workflowNodes.filter(node => node.group === group);
-    if (!items.length) return;
-    const section = document.createElement('section');
-    section.className = 'node-group-block';
-    const heading = document.createElement('h4'); heading.textContent = group;
-    const grid = document.createElement('div'); grid.className = 'node-grid';
-    items.forEach(node => {
-      const button = document.createElement('button');
-      button.type = 'button'; button.className = 'diagram-node'; button.dataset.node = node.id;
-      const kind = document.createElement('span'); kind.className = 'diagram-kind'; kind.textContent = node.kind;
-      const name = document.createElement('strong'); name.textContent = node.name;
-      button.append(kind, name);
-      button.addEventListener('click', () => selectNode(node.id));
-      grid.append(button);
-    });
-    section.append(heading, grid); map.append(section);
-  });
-  function selectNode(id) {
-    const node = workflowNodes.find(item => item.id === id);
-    if (!node) return;
-    $$('.diagram-node', map).forEach(button => button.classList.toggle('selected', button.dataset.node === id));
-    $('#node-kind').textContent = `${node.kind} / ${node.group}`;
-    $('#node-title').textContent = node.name;
-    $('#node-description').textContent = node.desc;
-    $('#node-responsibility').textContent = node.responsibility;
-    $('#node-decision').textContent = node.decision;
-  }
-  selectNode('webhook');
-  const run = $('#run-flow');
-  if (run) run.addEventListener('click', () => {
-    if (run.dataset.running === 'true') return;
-    run.dataset.running = 'true'; run.disabled = true; run.textContent = 'Recorriendo componentes…';
-    const sequence = ['webhook','router','groq','mode','code','http','parse','send','lead','message','alert-if','notif-val'];
-    let index = 0;
-    const step = () => {
-      selectNode(sequence[index]); index++;
-      if (index < sequence.length) setTimeout(step, 430);
-      else { run.dataset.running = 'false'; run.disabled = false; run.innerHTML = 'Repetir recorrido <span>↗</span>'; }
-    };
-    step();
-  });
+ const map = $('#workflow-map'); if (!map) return;
+ const W=17*200+24,H=6*106+32,NW=166,NH=70;
+ map.innerHTML = `<div class="graph-toolbar"><div class="graph-routes"><label for="graph-route">Recorrido</label><select id="graph-route"><option value="text">Consulta de texto</option><option value="voice">Nota de voz</option><option value="media">Archivo multimedia</option><option value="human">Atención humana</option><option value="alert">Alerta comercial</option></select></div><div class="graph-controls"><button type="button" id="zoom-out" aria-label="Alejar">−</button><button type="button" id="zoom-in" aria-label="Acercar">+</button><button type="button" id="fit-graph">Ver todo</button><button type="button" id="reset-graph">Inicio</button><span id="zoom-label"></span></div></div><div class="graph-viewport" tabindex="0" aria-label="Mapa de nodos: desplázate horizontalmente o usa los controles de zoom"><div class="graph-space"><div class="graph-canvas"><svg class="graph-wires" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="#76958f"/></marker></defs></svg></div></div></div><p class="graph-hint">Arrastra el fondo o desplázate por el mapa. Selecciona cualquier nodo para consultar su función.</p>`;
+ const viewport=$('.graph-viewport',map),space=$('.graph-space',map),canvas=$('.graph-canvas',map),svg=$('.graph-wires',map);
+ canvas.style.width=W+'px';canvas.style.height=H+'px';
+ const xy=id=>[24+graphPositions[id][0]*200,20+graphPositions[id][1]*106];
+ graphEdges.forEach(([a,b])=>{const [x,y]=xy(a),[u,v]=xy(b);const sx=x+NW,sy=y+NH/2,ex=u,ey=v+NH/2;const path=document.createElementNS('http://www.w3.org/2000/svg','path');let d;if(ex>sx){let m=(sx+ex)/2;d=`M ${sx} ${sy} C ${m} ${sy}, ${m} ${ey}, ${ex} ${ey}`;}else{d=`M ${sx} ${sy} L ${sx+15} ${sy} L ${sx+15} ${H-10} L ${ex-12} ${H-10} L ${ex-12} ${ey} L ${ex} ${ey}`;}path.setAttribute('d',d);path.setAttribute('marker-end','url(#arrow)');path.dataset.from=a;path.dataset.to=b;svg.append(path);});
+ workflowNodes.forEach(node=>{const [x,y]=xy(node.id),button=document.createElement('button');button.type='button';button.className='diagram-node graph-node';button.dataset.node=node.id;button.dataset.kind=node.kind;button.style.left=x+'px';button.style.top=y+'px';const kind=document.createElement('span');kind.className='diagram-kind';kind.textContent=node.kind;const name=document.createElement('strong');name.textContent=node.name;button.append(kind,name);button.addEventListener('click',()=>selectNode(node.id));canvas.append(button);});
+ let scale=1;
+ function zoom(next){scale=Math.max(.16,Math.min(1.5,next));space.style.width=W*scale+'px';space.style.height=H*scale+'px';canvas.style.transform=`scale(${scale})`;$('#zoom-label').textContent=Math.round(scale*100)+'%';}
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ function selectNode(id,follow=false){const node=workflowNodes.find(n=>n.id===id);if(!node)return;$$('.graph-node',map).forEach(b=>b.classList.toggle('selected',b.dataset.node===id));$$('.graph-wires path[data-from]',map).forEach(p=>p.classList.toggle('active-edge',p.dataset.from===id||p.dataset.to===id));$('#node-kind').textContent=`${node.kind} / ${node.group}`;$('#node-title').textContent=node.name;$('#node-description').textContent=node.desc;$('#node-responsibility').textContent=node.responsibility;$('#node-decision').textContent=node.decision;if(follow){const [x,y]=xy(id);viewport.scrollTo({left:x*scale-viewport.clientWidth/2+NW*scale/2,top:y*scale-viewport.clientHeight/2+NH*scale/2,behavior:reduced?'auto':'smooth'});}}
+ $('#zoom-out').onclick=()=>zoom(scale/1.25);$('#zoom-in').onclick=()=>zoom(scale*1.25);$('#fit-graph').onclick=()=>{zoom(Math.min((viewport.clientWidth-8)/W,(viewport.clientHeight-8)/H));viewport.scrollTo(0,0)};$('#reset-graph').onclick=()=>{zoom(1);viewport.scrollTo(0,0)};
+ let drag=null;viewport.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;drag={x:e.clientX,y:e.clientY,l:viewport.scrollLeft,t:viewport.scrollTop};viewport.setPointerCapture(e.pointerId);viewport.classList.add('dragging')});viewport.addEventListener('pointermove',e=>{if(drag){viewport.scrollLeft=drag.l+drag.x-e.clientX;viewport.scrollTop=drag.t+drag.y-e.clientY}});['pointerup','pointercancel','lostpointercapture'].forEach(event=>viewport.addEventListener(event,()=>{drag=null;viewport.classList.remove('dragging')}));
+ const common=['webhook','verify','if','router'];const agent=['mode','if1','code','http','parse'];const routes={text:[...common,...agent,'history','send','lead'],voice:[...common,'get-audio','download-audio','groq','normalize-audio',...agent,'history','send','message'],media:[...common,'extract-media','get-media','download-media','payload','drive','respond-ok'],human:[...common,'mode','if1','human-log'],alert:[...common,...agent,'alert-if','notif-val']};
+ const run=$('#run-flow');let timer;run.onclick=()=>{if(timer){clearTimeout(timer);timer=null;run.textContent='Ejecutar recorrido';return;}let i=0;const route=routes[$('#graph-route').value];if(scale<.55)zoom(.8);run.textContent='Detener recorrido';function step(){selectNode(route[i++],true);if(i<route.length)timer=setTimeout(step,reduced?300:600);else{timer=null;run.textContent='Repetir recorrido';}}step();};
+ zoom(1);selectNode('webhook');
 }
 initWorkflow();
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -124,3 +98,10 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
 }
 $$('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{const human=btn.dataset.mode==='human';$$('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));$('#mode-status').textContent=human?'Modo Humano activo. El agente queda en pausa.':'El bot está respondiendo. Cambia a modo Humano para tomar el control.';$('#human-input').disabled=!human;$('#demo-send').disabled=!human;$('#human-input').placeholder=human?'Escribe un mensaje de prueba':'Activa modo Humano para escribir';}));
 $('#demo-send')?.addEventListener('click',()=>{const input=$('#human-input');if(input.value.trim()){ $('#demo-output').textContent='Mensaje de prueba: '+input.value;input.value='';}});
+// Subtle pointer-responsive light on cards; motion respects system preference.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches && matchMedia('(pointer:fine)').matches) {
+ $$('.evidence-card,.capability-list article,.project-card').forEach(card=>{
+  card.addEventListener('pointermove',e=>{const r=card.getBoundingClientRect();card.style.setProperty('--gx',`${e.clientX-r.left}px`);card.style.setProperty('--gy',`${e.clientY-r.top}px`);card.classList.add('pointer-lit')});
+  card.addEventListener('pointerleave',()=>card.classList.remove('pointer-lit'));
+ });
+}
