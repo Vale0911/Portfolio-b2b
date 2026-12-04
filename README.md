@@ -1,8 +1,11 @@
-# Portfolio — V3
-Sitio estático en español, con diseño oscuro, proyecto B2B y gráfico interactivo basado en los 30 nodos y 31 conexiones únicas del flujo n8n. La demostración recorre rutas de ejemplo; no ejecuta el workflow ni envía mensajes.
+# Valentina Mesa · Portafolio
 
-## Publicar en GitHub Pages
-Extrae el ZIP y copia index.html, project.html, styles.css, app.js, README.md y la carpeta assets al directorio raíz del repositorio. Conserva la carpeta .git existente. Haz commit y push. Si el navegador conserva la versión anterior, recarga con Cmd + Shift + R.
+El sitio está en español y consta de la portada (`index.html`) y un caso independiente (`project.html`). Todos los enlaces internos son relativos para que funcionen desde la raíz o desde el subdirectorio de GitHub Pages.
 
-## Privacidad y dependencias
-Las evidencias están anonimizadas; no se incluyen capturas originales ni exportaciones del workflow. El retrato está guardado localmente. Las tipografías y logos de herramientas usan servicios externos (Google Fonts y Simple Icons), con fuentes alternativas si no se cargan. No se incluyen credenciales. No publiques el JSON original del workflow.
+1. Extrae el ZIP y coloca su contenido en la carpeta que sirve GitHub Pages en tu repositorio.
+2. Comprueba que `index.html` quede directamente en esa carpeta, junto a `project.html`, `styles.css`, `app.js`, `.nojekyll` y `assets/`.
+3. Puedes previsualizarlo con un servidor estático local. Desde la carpeta extraída, ejecuta `python3 -m http.server 8000` y visita `http://localhost:8000/`.
+
+GSAP y ScrollTrigger usan jsDelivr. Las tipografías cargan desde Google Fonts. Los logos de tecnologías se incluyen como SVG de Simple Icons en `assets/icons/`. Ante un fallo de red, se conservan la navegación, el contenido, los nombres del stack, el grafo y sus controles. El botón de copiar usa el portapapeles del navegador y tiene un segundo método para navegadores compatibles.
+
+La portada permite sumar casos en la sección `#proyectos`. Los nodos y las conexiones están en `app.js` y proceden del ZIP V3. Los recorridos se simulan en el navegador. Las tarjetas de evidencia contienen extractos anonimizados. Conserva ese formato cuando incorpores nuevas evidencias.

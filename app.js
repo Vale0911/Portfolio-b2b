@@ -30,8 +30,18 @@ $$('[data-copy]').forEach(button => button.addEventListener('click', async () =>
     await navigator.clipboard.writeText(value);
     notify('Correo copiado al portapapeles');
   } catch {
-    window.location.href = `mailto:${value}`;
-    notify('Abriendo tu aplicación de correo');
+    const field = document.createElement('textarea');
+    field.value = value;
+    field.setAttribute('readonly', '');
+    field.style.position = 'fixed';
+    field.style.opacity = '0';
+    document.body.append(field);
+    field.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch {}
+    field.remove();
+    button.focus();
+    notify(copied ? 'Correo copiado al portapapeles' : 'Selecciona la dirección para copiarla manualmente');
   }
 }));
 
@@ -79,29 +89,297 @@ function initWorkflow() {
  canvas.style.width=W+'px';canvas.style.height=H+'px';
  const xy=id=>[24+graphPositions[id][0]*200,20+graphPositions[id][1]*106];
  graphEdges.forEach(([a,b])=>{const [x,y]=xy(a),[u,v]=xy(b);const sx=x+NW,sy=y+NH/2,ex=u,ey=v+NH/2;const path=document.createElementNS('http://www.w3.org/2000/svg','path');let d;if(ex>sx){let m=(sx+ex)/2;d=`M ${sx} ${sy} C ${m} ${sy}, ${m} ${ey}, ${ex} ${ey}`;}else{d=`M ${sx} ${sy} L ${sx+15} ${sy} L ${sx+15} ${H-10} L ${ex-12} ${H-10} L ${ex-12} ${ey} L ${ex} ${ey}`;}path.setAttribute('d',d);path.setAttribute('marker-end','url(#arrow)');path.dataset.from=a;path.dataset.to=b;svg.append(path);});
- workflowNodes.forEach(node=>{const [x,y]=xy(node.id),button=document.createElement('button');button.type='button';button.className='diagram-node graph-node';button.dataset.node=node.id;button.dataset.kind=node.kind;button.style.left=x+'px';button.style.top=y+'px';const kind=document.createElement('span');kind.className='diagram-kind';kind.textContent=node.kind;const name=document.createElement('strong');name.textContent=node.name;button.append(kind,name);button.addEventListener('click',()=>selectNode(node.id));canvas.append(button);});
- let scale=1;
- function zoom(next){scale=Math.max(.16,Math.min(1.5,next));space.style.width=W*scale+'px';space.style.height=H*scale+'px';canvas.style.transform=`scale(${scale})`;$('#zoom-label').textContent=Math.round(scale*100)+'%';}
- const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
- function selectNode(id,follow=false){const node=workflowNodes.find(n=>n.id===id);if(!node)return;$$('.graph-node',map).forEach(b=>b.classList.toggle('selected',b.dataset.node===id));$$('.graph-wires path[data-from]',map).forEach(p=>p.classList.toggle('active-edge',p.dataset.from===id||p.dataset.to===id));$('#node-kind').textContent=`${node.kind} / ${node.group}`;$('#node-title').textContent=node.name;$('#node-description').textContent=node.desc;$('#node-responsibility').textContent=node.responsibility;$('#node-decision').textContent=node.decision;if(follow){const [x,y]=xy(id);viewport.scrollTo({left:x*scale-viewport.clientWidth/2+NW*scale/2,top:y*scale-viewport.clientHeight/2+NH*scale/2,behavior:reduced?'auto':'smooth'});}}
- $('#zoom-out').onclick=()=>zoom(scale/1.25);$('#zoom-in').onclick=()=>zoom(scale*1.25);$('#fit-graph').onclick=()=>{zoom(Math.min((viewport.clientWidth-8)/W,(viewport.clientHeight-8)/H));viewport.scrollTo(0,0)};$('#reset-graph').onclick=()=>{zoom(1);viewport.scrollTo(0,0)};
- let drag=null;viewport.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;drag={x:e.clientX,y:e.clientY,l:viewport.scrollLeft,t:viewport.scrollTop};viewport.setPointerCapture(e.pointerId);viewport.classList.add('dragging')});viewport.addEventListener('pointermove',e=>{if(drag){viewport.scrollLeft=drag.l+drag.x-e.clientX;viewport.scrollTop=drag.t+drag.y-e.clientY}});['pointerup','pointercancel','lostpointercapture'].forEach(event=>viewport.addEventListener(event,()=>{drag=null;viewport.classList.remove('dragging')}));
- const common=['webhook','verify','if','router'];const agent=['mode','if1','code','http','parse'];const routes={text:[...common,...agent,'history','send','lead'],voice:[...common,'get-audio','download-audio','groq','normalize-audio',...agent,'history','send','message'],media:[...common,'extract-media','get-media','download-media','payload','drive','respond-ok'],human:[...common,'mode','if1','human-log'],alert:[...common,...agent,'alert-if','notif-val']};
- const run=$('#run-flow');let timer;run.onclick=()=>{if(timer){clearTimeout(timer);timer=null;run.textContent='Ejecutar recorrido';return;}let i=0;const route=routes[$('#graph-route').value];if(scale<.55)zoom(.8);run.textContent='Detener recorrido';function step(){selectNode(route[i++],true);if(i<route.length)timer=setTimeout(step,reduced?300:600);else{timer=null;run.textContent='Repetir recorrido';}}step();};
+ workflowNodes.forEach(node=>{const [x,y]=xy(node.id),button=document.createElement('button');button.type='button';button.className='diagram-node graph-node';button.dataset.node=node.id;button.dataset.kind=node.kind;button.style.left=x+'px';button.style.top=y+'px';const kind=document.createElement('span');kind.className='diagram-kind';kind.textContent=node.kind;const name=document.createElement('strong');name.textContent=node.name;button.append(kind,name);canvas.append(button);});
+ const motion = matchMedia('(prefers-reduced-motion: reduce)');
+ const wires = new Map($$('path[data-from]', svg).map(path => [
+   `${path.dataset.from}:${path.dataset.to}`, path
+ ]));
+ const pulse = document.createElementNS(svg.namespaceURI, 'circle');
+ pulse.classList.add('graph-pulse');
+ pulse.setAttribute('r', '5');
+ pulse.style.display = 'none';
+ svg.append(pulse);
+
+ let scale = 1;
+ function zoom(next, center = true, overview = false) {
+   const x = (viewport.scrollLeft + viewport.clientWidth / 2) / scale;
+   const y = (viewport.scrollTop + viewport.clientHeight / 2) / scale;
+   scale = Math.max(.06, Math.min(1.5, next));
+   space.style.width = W * scale + 'px';
+   space.style.height = H * scale + 'px';
+   canvas.style.transform = `scale(${scale})`;
+   viewport.style.setProperty('--overview-height', overview ? Math.max(150, Math.ceil(H * scale) + 4) + 'px' : '');
+   $('#zoom-label').textContent = Math.round(scale * 100) + '%';
+   if (center) viewport.scrollTo(x * scale - viewport.clientWidth / 2, y * scale - viewport.clientHeight / 2);
+ }
+
+ function selectNode(id, follow = false, highlightNeighbors = true, smooth = false) {
+   const node = workflowNodes.find(item => item.id === id);
+   for (const button of $$('.graph-node', map)) {
+     const selected = button.dataset.node === id;
+     button.classList.toggle('selected', selected);
+     button.setAttribute('aria-pressed', String(selected));
+   }
+   if (highlightNeighbors) {
+     for (const path of wires.values()) {
+       path.classList.toggle('active-edge', path.dataset.from === id || path.dataset.to === id);
+     }
+   }
+   $('#node-kind').textContent = `${node.kind} / ${node.group}`;
+   $('#node-title').textContent = node.name;
+   $('#node-description').textContent = node.desc;
+   $('#node-responsibility').textContent = node.responsibility;
+   $('#node-decision').textContent = node.decision;
+   if (follow) {
+     const [x, y] = xy(id);
+     viewport.scrollTo({
+       left: (x + NW / 2) * scale - viewport.clientWidth / 2,
+       top: (y + NH / 2) * scale - viewport.clientHeight / 2,
+       behavior: smooth ? 'smooth' : 'auto'
+     });
+   }
+ }
+
+ $('#zoom-out').onclick = () => zoom(scale / 1.25);
+ $('#zoom-in').onclick = () => zoom(scale * 1.25);
+ $('#fit-graph').onclick = () => {
+   zoom(Math.min((viewport.clientWidth - 4) / W, (viewport.clientHeight - 4) / H), false, true);
+   viewport.scrollTo(0, 0);
+ };
+ $('#reset-graph').onclick = () => {
+   stop();
+   zoom(1, false);
+   viewport.scrollTo(0, 0);
+   selectNode('webhook');
+ };
+ let drag;
+ viewport.addEventListener('pointerdown', event => {
+   if (event.pointerType !== 'mouse' || event.button !== 0 || event.target.closest('button')) return;
+   drag = { x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
+   viewport.setPointerCapture(event.pointerId);
+   viewport.classList.add('dragging');
+ });
+ viewport.addEventListener('pointermove', event => {
+   if (!drag) return;
+   viewport.scrollLeft = drag.left + drag.x - event.clientX;
+   viewport.scrollTop = drag.top + drag.y - event.clientY;
+ });
+ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+   viewport.addEventListener(event, () => {
+     drag = null;
+     viewport.classList.remove('dragging');
+   });
+ }
+
+ const entry = ['webhook', 'verify', 'if', 'router'];
+ const agent = ['mode', 'if1', 'code', 'http', 'parse'];
+ const routes = {
+   text: [...entry, ...agent, 'history', 'send', 'lead'],
+   voice: [...entry, 'get-audio', 'download-audio', 'groq', 'normalize-audio', ...agent, 'history', 'send', 'message'],
+   media: [...entry, 'extract-media', 'get-media', 'download-media', 'payload', 'drive', 'respond-ok'],
+   human: [...entry, 'mode', 'if1', 'human-log'],
+   alert: [...entry, ...agent, 'alert-if', 'notif-val']
+ };
+ const run = $('#run-flow');
+ const routeSelect = $('#graph-route');
+ const controls = $('.graph-routes', map);
+ controls.append(run);
+ const status = document.createElement('p');
+ status.className = 'graph-hint';
+ status.setAttribute('role', 'status');
+ $('.graph-hint', map).after(status);
+ let frame = 0;
+ let playing = false;
+
+ function stop(message = '') {
+   cancelAnimationFrame(frame);
+   playing = false;
+   pulse.style.display = 'none';
+   run.textContent = 'Ejecutar recorrido';
+   status.textContent = message;
+ }
+
+ function showRoute() {
+   const route = routes[routeSelect.value];
+   const segments = route.slice(1).map((id, index) => wires.get(`${route[index]}:${id}`));
+   for (const path of wires.values()) path.classList.toggle('active-edge', segments.includes(path));
+   if (motion.matches) {
+     $('#fit-graph').click();
+     selectNode(route.at(-1), false, false);
+     stop('Ruta resaltada en el mapa.');
+     return;
+   }
+   if (scale < .55) zoom(.75, false);
+   playing = true;
+   run.textContent = 'Detener recorrido';
+   let step = 0;
+   let started = performance.now();
+   let length = segments[0].getTotalLength();
+   const follow = index => selectNode(route[index], true, false, true);
+   follow(0);
+   pulse.style.display = '';
+     function animate(now) {
+     if (motion.matches) {
+       showRoute();
+       return;
+     }
+     const progress = Math.min(1, (now - started) / 640);
+     const point = segments[step].getPointAtLength(length * progress);
+     pulse.setAttribute('cx', point.x);
+     pulse.setAttribute('cy', point.y);
+     if (progress === 1) {
+       follow(++step);
+       if (step === segments.length) {
+         stop('Recorrido completado.');
+         run.textContent = 'Repetir recorrido';
+         return;
+       }
+       started = now;
+       length = segments[step].getTotalLength();
+     }
+     frame = requestAnimationFrame(animate);
+   }
+   frame = requestAnimationFrame(animate);
+ }
+
+ run.onclick = () => playing ? stop('Recorrido detenido.') : showRoute();
+ routeSelect.onchange = () => stop();
+ for (const button of $$('.graph-node', map)) {
+   button.addEventListener('click', () => {
+     if (playing) stop('Recorrido detenido.');
+     selectNode(button.dataset.node);
+   });
+ }
  zoom(1);selectNode('webhook');
 }
 initWorkflow();
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  const targets = $$('.project-card,.principles,.tool-row,.evidence-card,.facts-grid');
-  if ('IntersectionObserver' in window) {document.body.classList.add('motion-ready'); const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');observer.unobserve(e.target)}}),{threshold:.08});targets.forEach(el=>{el.classList.add('reveal');observer.observe(el)});}
-  $$('.portrait,.project-visual').forEach(el=>{el.addEventListener('pointermove',e=>{const r=el.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;el.style.setProperty('--px',`${(x-.5)*12}px`);el.style.setProperty('--py',`${(y-.5)*12}px`);el.style.setProperty('--mx',`${x*100}%`);el.style.setProperty('--my',`${y*100}%`)});el.addEventListener('pointerleave',()=>['--px','--py','--mx','--my'].forEach(k=>el.style.removeProperty(k)));});
-}
 $$('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{const human=btn.dataset.mode==='human';$$('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));$('#mode-status').textContent=human?'Modo Humano activo. El agente queda en pausa.':'El bot está respondiendo. Cambia a modo Humano para tomar el control.';$('#human-input').disabled=!human;$('#demo-send').disabled=!human;$('#human-input').placeholder=human?'Escribe un mensaje de prueba':'Activa modo Humano para escribir';}));
 $('#demo-send')?.addEventListener('click',()=>{const input=$('#human-input');if(input.value.trim()){ $('#demo-output').textContent='Mensaje de prueba: '+input.value;input.value='';}});
-// Subtle pointer-responsive light on cards; motion respects system preference.
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches && matchMedia('(pointer:fine)').matches) {
- $$('.evidence-card,.capability-list article,.project-card').forEach(card=>{
-  card.addEventListener('pointermove',e=>{const r=card.getBoundingClientRect();card.style.setProperty('--gx',`${e.clientX-r.left}px`);card.style.setProperty('--gy',`${e.clientY-r.top}px`);card.classList.add('pointer-lit')});
-  card.addEventListener('pointerleave',()=>card.classList.remove('pointer-lit'));
- });
+
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+const finePointer = matchMedia('(pointer: fine)');
+const hero = $('.intro');
+const network = $('.hero-network');
+
+function setupNetwork() {
+  if (!network || !hero) return;
+  const context = network.getContext('2d');
+  if (!context) return;
+  let points = [];
+  let width;
+  let height;
+  let frame;
+  let pointer = null;
+
+  function draw() {
+    frame = null;
+    context.clearRect(0, 0, width, height);
+    const positions = points.map(({ x, y }) => {
+      const distance = pointer ? Math.hypot(x - pointer.x, y - pointer.y) : Infinity;
+      const force = Math.max(0, 1 - distance / 210) * .17;
+      return force ? { x: x - (pointer.x - x) * force, y: y - (pointer.y - y) * force } : { x, y };
+    });
+    positions.forEach(({ x, y }, index) => {
+      const neighbors = [positions[index + 1], positions[index + 10]];
+      for (const other of neighbors) {
+        if (!other || Math.hypot(other.x - x, other.y - y) > 175) continue;
+        context.strokeStyle = 'rgba(104,237,178,.13)';
+        context.beginPath();
+        context.moveTo(x, y);
+        context.lineTo(other.x, other.y);
+        context.stroke();
+      }
+      context.fillStyle = index % 7 === 0 ? 'rgba(104,237,178,.52)' : 'rgba(104,237,178,.22)';
+      context.beginPath();
+      context.arc(x, y, index % 7 === 0 ? 2 : 1.15, 0, Math.PI * 2);
+      context.fill();
+    });
+  }
+  function requestDraw() {
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+  function resize() {
+    ({ width, height } = network.getBoundingClientRect());
+    const ratio = Math.min(2, devicePixelRatio || 1);
+    network.width = Math.round(width * ratio);
+    network.height = Math.round(height * ratio);
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const rows = Math.max(5, Math.ceil(height / 86));
+    points = Array.from({ length: rows * 10 }, (_, index) => ({
+      x: (index % 10 + .5) * width / 10 + Math.sin(index * 4.1) * 14,
+      y: (Math.floor(index / 10) + .5) * height / rows + Math.cos(index * 1.7) * 19
+    }));
+    requestDraw();
+  }
+  new ResizeObserver(resize).observe(network);
+  hero.addEventListener('pointermove', event => {
+    if (!finePointer.matches || motionPreference.matches) return;
+    const rect = hero.getBoundingClientRect();
+    pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    requestDraw();
+  });
+  function reset() {
+    pointer = null;
+    requestDraw();
+  }
+  hero.addEventListener('pointerleave', reset);
+  motionPreference.addEventListener('change', reset);
+}
+setupNetwork();
+
+const interactiveCards = $$('.spotlight,.evidence-card,.capability-list article');
+for (const card of interactiveCards) {
+  card.addEventListener('pointermove', event => {
+    if (!finePointer.matches || motionPreference.matches) return;
+    const rect = card.getBoundingClientRect();
+    card.style.setProperty('--spot-x', `${event.clientX - rect.left}px`);
+    card.style.setProperty('--spot-y', `${event.clientY - rect.top}px`);
+  });
+  card.addEventListener('pointerleave', () => card.style.removeProperty('--spot-x'));
+}
+motionPreference.addEventListener('change', () => {
+  for (const card of interactiveCards) card.style.removeProperty('--spot-x');
+});
+
+if (window.gsap && window.ScrollTrigger) {
+  gsap.registerPlugin(ScrollTrigger);
+  const animations = gsap.matchMedia();
+  animations.add('(prefers-reduced-motion: no-preference)', () => {
+    if (hero) {
+      gsap.from('.hero-text > *, .portrait', { y: 18, opacity: 0, duration: .65, stagger: .075, ease: 'power2.out', clearProps: 'transform,opacity' });
+      gsap.to('.portrait img', {
+        yPercent: 2,
+        ease: 'none',
+        scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: true }
+      });
+    }
+    for (const group of $$('.showcase,.pillars,.tool-row > div,.facts-grid,.capability-list,.evidence-grid')) {
+      gsap.from([...group.children], {
+        opacity: .22, y: 19, duration: .52, stagger: .065, ease: 'power2.out', clearProps: 'transform,opacity',
+        scrollTrigger: { trigger: group, start: 'top 93%', once: true }
+      });
+    }
+  });
+  animations.add('(pointer: fine) and (prefers-reduced-motion: no-preference)', () => {
+    const listeners = $$('.magnetic').map(button => {
+      const x = gsap.quickTo(button, 'x', { duration: .32, ease: 'power3.out' });
+      const y = gsap.quickTo(button, 'y', { duration: .32, ease: 'power3.out' });
+      const move = event => {
+        const rect = button.getBoundingClientRect();
+        x((event.clientX - rect.left - rect.width / 2) * .16);
+        y((event.clientY - rect.top - rect.height / 2) * .24);
+      };
+      const reset = () => { x(0); y(0); };
+      button.addEventListener('pointermove', move);
+      button.addEventListener('pointerleave', reset);
+      return { button, move, reset };
+    });
+    return () => {
+      for (const { button, move, reset } of listeners) {
+        button.removeEventListener('pointermove', move);
+        button.removeEventListener('pointerleave', reset);
+        gsap.set(button, { clearProps: 'transform' });
+      }
+    };
+  });
 }
