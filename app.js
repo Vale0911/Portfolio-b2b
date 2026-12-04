@@ -24,26 +24,36 @@ function notify(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
 }
-$$('[data-copy]').forEach(button => button.addEventListener('click', async () => {
-  const value = button.dataset.copy;
-  try {
-    await navigator.clipboard.writeText(value);
+$$('[data-copy]').forEach(button => {
+  let resetCopy;
+  const showCopied = () => {
+    button.classList.add('is-copied');
     notify('Correo copiado al portapapeles');
-  } catch {
-    const field = document.createElement('textarea');
-    field.value = value;
-    field.setAttribute('readonly', '');
-    field.style.position = 'fixed';
-    field.style.opacity = '0';
-    document.body.append(field);
-    field.select();
-    let copied = false;
-    try { copied = document.execCommand('copy'); } catch {}
-    field.remove();
-    button.focus();
-    notify(copied ? 'Correo copiado al portapapeles' : 'Selecciona la dirección para copiarla manualmente');
-  }
-}));
+    clearTimeout(resetCopy);
+    resetCopy = setTimeout(() => button.classList.remove('is-copied'), 2400);
+  };
+  button.addEventListener('click', async () => {
+    const value = button.dataset.copy;
+    try {
+      await navigator.clipboard.writeText(value);
+      showCopied();
+    } catch {
+      const field = document.createElement('textarea');
+      field.value = value;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.append(field);
+      field.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch {}
+      field.remove();
+      button.focus();
+      if (copied) showCopied();
+      else notify('Selecciona la dirección para copiarla manualmente');
+    }
+  });
+});
 
 // Arquitectura del workflow WF1: 30 nodos documentados en el export de n8n.
 const workflowNodes = [
@@ -84,7 +94,7 @@ const graphPositions = {"webhook": [0, 2], "verify": [1, 2], "respond-challenge"
 function initWorkflow() {
  const map = $('#workflow-map'); if (!map) return;
  const W=17*200+24,H=6*106+32,NW=166,NH=70;
- map.innerHTML = `<div class="graph-toolbar"><div class="graph-routes"><label for="graph-route">Recorrido</label><select id="graph-route"><option value="text">Consulta de texto</option><option value="voice">Nota de voz</option><option value="media">Archivo multimedia</option><option value="human">Atención humana</option><option value="alert">Alerta comercial</option></select></div><div class="graph-controls"><button type="button" id="zoom-out" aria-label="Alejar">−</button><button type="button" id="zoom-in" aria-label="Acercar">+</button><button type="button" id="fit-graph">Ver todo</button><button type="button" id="reset-graph">Inicio</button><span id="zoom-label"></span></div></div><div class="graph-viewport" tabindex="0" aria-label="Mapa de nodos: desplázate horizontalmente o usa los controles de zoom"><div class="graph-space"><div class="graph-canvas"><svg class="graph-wires" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="#76958f"/></marker></defs></svg></div></div></div><p class="graph-hint">Arrastra el fondo o desplázate por el mapa. Selecciona cualquier nodo para consultar su función.</p>`;
+ map.innerHTML = `<div class="graph-toolbar"><div class="graph-routes"><label for="graph-route">Recorrido</label><select id="graph-route"><option value="text">Consulta de texto</option><option value="voice">Nota de voz</option><option value="media">Archivo multimedia</option><option value="human">Atención humana</option><option value="alert">Alerta comercial</option></select></div><div class="graph-controls"><button type="button" id="zoom-out" aria-label="Alejar">−</button><button type="button" id="zoom-in" aria-label="Acercar">+</button><button type="button" id="fit-graph">Ver todo</button><button type="button" id="reset-graph">Inicio</button><span id="zoom-label"></span></div></div><div class="graph-viewport" tabindex="0" aria-label="Mapa de nodos: desplázate horizontalmente o usa los controles de zoom"><div class="graph-space"><div class="graph-canvas"><svg class="graph-wires" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="#a1a1a1"/></marker></defs></svg></div></div></div><p class="graph-hint">Arrastra el fondo o desplázate por el mapa. Selecciona cualquier nodo para consultar su función.</p>`;
  const viewport=$('.graph-viewport',map),space=$('.graph-space',map),canvas=$('.graph-canvas',map),svg=$('.graph-wires',map);
  canvas.style.width=W+'px';canvas.style.height=H+'px';
  const xy=id=>[24+graphPositions[id][0]*200,20+graphPositions[id][1]*106];
@@ -256,130 +266,3 @@ initWorkflow();
 $$('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{const human=btn.dataset.mode==='human';$$('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));$('#mode-status').textContent=human?'Modo Humano activo. El agente queda en pausa.':'El bot está respondiendo. Cambia a modo Humano para tomar el control.';$('#human-input').disabled=!human;$('#demo-send').disabled=!human;$('#human-input').placeholder=human?'Escribe un mensaje de prueba':'Activa modo Humano para escribir';}));
 $('#demo-send')?.addEventListener('click',()=>{const input=$('#human-input');if(input.value.trim()){ $('#demo-output').textContent='Mensaje de prueba: '+input.value;input.value='';}});
 
-const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
-const finePointer = matchMedia('(pointer: fine)');
-const hero = $('.intro');
-const network = $('.hero-network');
-
-function setupNetwork() {
-  if (!network || !hero) return;
-  const context = network.getContext('2d');
-  if (!context) return;
-  let points = [];
-  let width;
-  let height;
-  let frame;
-  let pointer = null;
-
-  function draw() {
-    frame = null;
-    context.clearRect(0, 0, width, height);
-    const positions = points.map(({ x, y }) => {
-      const distance = pointer ? Math.hypot(x - pointer.x, y - pointer.y) : Infinity;
-      const force = Math.max(0, 1 - distance / 210) * .17;
-      return force ? { x: x - (pointer.x - x) * force, y: y - (pointer.y - y) * force } : { x, y };
-    });
-    positions.forEach(({ x, y }, index) => {
-      const neighbors = [positions[index + 1], positions[index + 10]];
-      for (const other of neighbors) {
-        if (!other || Math.hypot(other.x - x, other.y - y) > 175) continue;
-        context.strokeStyle = 'rgba(104,237,178,.13)';
-        context.beginPath();
-        context.moveTo(x, y);
-        context.lineTo(other.x, other.y);
-        context.stroke();
-      }
-      context.fillStyle = index % 7 === 0 ? 'rgba(104,237,178,.52)' : 'rgba(104,237,178,.22)';
-      context.beginPath();
-      context.arc(x, y, index % 7 === 0 ? 2 : 1.15, 0, Math.PI * 2);
-      context.fill();
-    });
-  }
-  function requestDraw() {
-    if (!frame) frame = requestAnimationFrame(draw);
-  }
-  function resize() {
-    ({ width, height } = network.getBoundingClientRect());
-    const ratio = Math.min(2, devicePixelRatio || 1);
-    network.width = Math.round(width * ratio);
-    network.height = Math.round(height * ratio);
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const rows = Math.max(5, Math.ceil(height / 86));
-    points = Array.from({ length: rows * 10 }, (_, index) => ({
-      x: (index % 10 + .5) * width / 10 + Math.sin(index * 4.1) * 14,
-      y: (Math.floor(index / 10) + .5) * height / rows + Math.cos(index * 1.7) * 19
-    }));
-    requestDraw();
-  }
-  new ResizeObserver(resize).observe(network);
-  hero.addEventListener('pointermove', event => {
-    if (!finePointer.matches || motionPreference.matches) return;
-    const rect = hero.getBoundingClientRect();
-    pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    requestDraw();
-  });
-  function reset() {
-    pointer = null;
-    requestDraw();
-  }
-  hero.addEventListener('pointerleave', reset);
-  motionPreference.addEventListener('change', reset);
-}
-setupNetwork();
-
-const interactiveCards = $$('.spotlight,.evidence-card,.capability-list article');
-for (const card of interactiveCards) {
-  card.addEventListener('pointermove', event => {
-    if (!finePointer.matches || motionPreference.matches) return;
-    const rect = card.getBoundingClientRect();
-    card.style.setProperty('--spot-x', `${event.clientX - rect.left}px`);
-    card.style.setProperty('--spot-y', `${event.clientY - rect.top}px`);
-  });
-  card.addEventListener('pointerleave', () => card.style.removeProperty('--spot-x'));
-}
-motionPreference.addEventListener('change', () => {
-  for (const card of interactiveCards) card.style.removeProperty('--spot-x');
-});
-
-if (window.gsap && window.ScrollTrigger) {
-  gsap.registerPlugin(ScrollTrigger);
-  const animations = gsap.matchMedia();
-  animations.add('(prefers-reduced-motion: no-preference)', () => {
-    if (hero) {
-      gsap.from('.hero-text > *, .portrait', { y: 18, opacity: 0, duration: .65, stagger: .075, ease: 'power2.out', clearProps: 'transform,opacity' });
-      gsap.to('.portrait img', {
-        yPercent: 2,
-        ease: 'none',
-        scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: true }
-      });
-    }
-    for (const group of $$('.showcase,.pillars,.tool-row > div,.facts-grid,.capability-list,.evidence-grid')) {
-      gsap.from([...group.children], {
-        opacity: .22, y: 19, duration: .52, stagger: .065, ease: 'power2.out', clearProps: 'transform,opacity',
-        scrollTrigger: { trigger: group, start: 'top 93%', once: true }
-      });
-    }
-  });
-  animations.add('(pointer: fine) and (prefers-reduced-motion: no-preference)', () => {
-    const listeners = $$('.magnetic').map(button => {
-      const x = gsap.quickTo(button, 'x', { duration: .32, ease: 'power3.out' });
-      const y = gsap.quickTo(button, 'y', { duration: .32, ease: 'power3.out' });
-      const move = event => {
-        const rect = button.getBoundingClientRect();
-        x((event.clientX - rect.left - rect.width / 2) * .16);
-        y((event.clientY - rect.top - rect.height / 2) * .24);
-      };
-      const reset = () => { x(0); y(0); };
-      button.addEventListener('pointermove', move);
-      button.addEventListener('pointerleave', reset);
-      return { button, move, reset };
-    });
-    return () => {
-      for (const { button, move, reset } of listeners) {
-        button.removeEventListener('pointermove', move);
-        button.removeEventListener('pointerleave', reset);
-        gsap.set(button, { clearProps: 'transform' });
-      }
-    };
-  });
-}
