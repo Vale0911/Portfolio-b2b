@@ -117,3 +117,10 @@ function initWorkflow() {
   });
 }
 initWorkflow();
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const targets = $$('.project-card,.principles,.tool-row,.evidence-card,.facts-grid');
+  if ('IntersectionObserver' in window) {document.body.classList.add('motion-ready'); const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');observer.unobserve(e.target)}}),{threshold:.08});targets.forEach(el=>{el.classList.add('reveal');observer.observe(el)});}
+  $$('.portrait,.project-visual').forEach(el=>{el.addEventListener('pointermove',e=>{const r=el.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;el.style.setProperty('--px',`${(x-.5)*12}px`);el.style.setProperty('--py',`${(y-.5)*12}px`);el.style.setProperty('--mx',`${x*100}%`);el.style.setProperty('--my',`${y*100}%`)});el.addEventListener('pointerleave',()=>['--px','--py','--mx','--my'].forEach(k=>el.style.removeProperty(k)));});
+}
+$$('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{const human=btn.dataset.mode==='human';$$('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));$('#mode-status').textContent=human?'Modo Humano activo. El agente queda en pausa.':'El bot está respondiendo. Cambia a modo Humano para tomar el control.';$('#human-input').disabled=!human;$('#demo-send').disabled=!human;$('#human-input').placeholder=human?'Escribe un mensaje de prueba':'Activa modo Humano para escribir';}));
+$('#demo-send')?.addEventListener('click',()=>{const input=$('#human-input');if(input.value.trim()){ $('#demo-output').textContent='Mensaje de prueba: '+input.value;input.value='';}});
