@@ -7,9 +7,13 @@
   <title>Valentina Mesa — AI Systems & Product-minded Engineering</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
+<script>if (matchMedia('(prefers-reduced-motion: no-preference)').matches) document.documentElement.classList.add('opening');</script>
+<link rel="stylesheet" href="dual.css">
 </head>
 <body id="top">
+  <div class="curtain" aria-hidden="true"><div class="curtain-half"><span class="curtain-count">00</span></div><div class="curtain-half"><span class="curtain-count">00</span></div></div>
+  <div class="theme-field" aria-hidden="true"></div>
   <div class="reading-progress" aria-hidden="true"></div>
   <header class="site-header"><div class="wrap nav-wrap">
     <a class="wordmark" href="index.html" aria-label="Valentina Mesa, inicio"><span class="mark">VM</span><span>Valentina Mesa</span></a>
@@ -39,13 +43,13 @@
             <p class="project-meta">Caso 01 · Automatización B2B</p>
             <h3>Sistemas comerciales en WhatsApp que cotizan, califican y acompañan oportunidades.</h3>
             <p>Un agente conversacional conecta la atención en WhatsApp con datos comerciales, alertas y supervisión humana.</p>
-            <a class="solid-button magnetic" href="project.html">Ver caso completo <span aria-hidden="true">↗</span></a>
+            <a class="solid-button magnetic" data-cursor="Ver caso" href="project.html">Ver caso completo <span aria-hidden="true">↗</span></a>
           </div>
         </article>
-        <a class="workflow-preview glass spotlight" href="project.html#arquitectura">
+        <a class="workflow-preview glass spotlight" data-workflow data-cursor="Explorar" href="project.html#arquitectura">
           <span class="eyebrow">Arquitectura</span>
           <svg viewBox="0 0 360 130" aria-hidden="true">
-            <path d="M32 66 H142 Q161 66 161 47 V36 Q161 23 180 23 H257 M142 66 H322 M142 66 Q161 66 161 85 V99 Q161 112 180 112 H257"/>
+            <path class="preview-connection" pathLength="100" d="M32 66 H142 Q161 66 161 47 V36 Q161 23 180 23 H257 M142 66 H322 M142 66 Q161 66 161 85 V99 Q161 112 180 112 H257"/>
             <path class="preview-shine" pathLength="100" d="M32 66 H142 Q161 66 161 47 V36 Q161 23 180 23 H257 M142 66 H322 M142 66 Q161 66 161 85 V99 Q161 112 180 112 H257"/>
             <circle cx="32" cy="66" r="6"/><circle cx="142" cy="66" r="10"/><circle cx="257" cy="23" r="5"/><circle cx="322" cy="66" r="6"/><circle cx="257" cy="112" r="5"/>
           </svg>
@@ -59,25 +63,35 @@
     </section>
 
     <section id="enfoque" class="approach section-space">
+      <div class="theme-seam theme-seam-in" aria-hidden="true"></div>
       <div class="wrap approach-grid">
-        <div><p class="eyebrow">Cómo pienso</p><h2>El problema es el punto de partida.</h2><p class="lead">Primero entiendo quién usa el sistema y qué necesita lograr el negocio. Luego diseño cómo resolverlo y cómo evaluar lo que cambia.</p></div>
-        <div class="pillars glass">
-          <details open name="pilares"><summary><span>01</span> Entender usuarios</summary><p>Identifico quién usa el sistema, qué decisiones toma y dónde aparece la fricción. En WhatsApp, eso incluye tanto a quien compra como al asesor que continúa la conversación.</p></details>
-          <details name="pilares"><summary><span>02</span> Diseñar flujos</summary><p>Defino qué datos necesita cada paso, qué reglas ordenan las decisiones y en qué momento conviene pasar el control a una persona.</p></details>
-          <details name="pilares"><summary><span>03</span> Construir integraciones</summary><p>Conecto canales, modelos y datos mediante APIs. Separo las reglas de negocio de la generación de texto para que cada parte pueda probarse por separado.</p></details>
-          <details name="pilares"><summary><span>04</span> Evaluar resultados</summary><p>Reviso conversaciones y registros para detectar errores de contexto. Un seguimiento prematuro se traduce en una regla verificable antes del siguiente envío.</p></details>
+        <div class="approach-intro"><p class="eyebrow">Cómo pienso</p><h2>El problema es el punto de partida.</h2><p class="lead">Primero entiendo quién usa el sistema y qué necesita lograr el negocio. Luego diseño cómo resolverlo y cómo evaluar lo que cambia.</p></div>
+        <div class="pillar-stack">
+          <article class="pillar-card"><h3><span>01</span> Entender usuarios</h3><p>Identifico quién usa el sistema, qué decisiones toma y dónde aparece la fricción. En WhatsApp, eso incluye tanto a quien compra como al asesor que continúa la conversación.</p></article>
+          <article class="pillar-card"><h3><span>02</span> Diseñar flujos</h3><p>Defino qué datos necesita cada paso, qué reglas ordenan las decisiones y en qué momento conviene pasar el control a una persona.</p></article>
+          <article class="pillar-card"><h3><span>03</span> Construir integraciones</h3><p>Conecto canales, modelos y datos mediante APIs. Separo las reglas de negocio de la generación de texto para que cada parte pueda probarse por separado.</p></article>
+          <article class="pillar-card"><h3><span>04</span> Evaluar resultados</h3><p>Reviso conversaciones y registros para detectar errores de contexto. Un seguimiento prematuro se traduce en una regla verificable antes del siguiente envío.</p></article>
         </div>
       </div>
+      <div class="theme-seam theme-seam-out" aria-hidden="true"></div>
     </section>
 
-    <section id="sobre-mi" class="about wrap section-space"><div class="section-top"><div><span class="eyebrow">03 / SOBRE MÍ</span><h2>Curiosidad técnica,<br>criterio de producto.</h2></div><p class="about-copy">Estudio Matemáticas Aplicadas y Ciencias de la Computación en la Universidad del Rosario y exploro cómo la inteligencia artificial puede transformar procesos comerciales. Combino pensamiento matemático, desarrollo de software y automatización para traducir necesidades de usuarios en soluciones utilizables, con decisiones técnicas que responden a objetivos de negocio.</p></div><div class="tool-row"><span>ÁREAS Y HERRAMIENTAS</span><div><b><img src="assets/icons/python.svg" alt="" loading="lazy">Python</b><b><img src="assets/icons/n8n.svg" alt="" loading="lazy">n8n</b><b><img src="assets/icons/javascript.svg" alt="" loading="lazy">JavaScript</b><b><img src="assets/icons/claude.svg" alt="" loading="lazy">Claude</b><b><img src="assets/icons/postgresql.svg" alt="" loading="lazy">SQL / Data</b><b><img src="assets/icons/git.svg" alt="" loading="lazy">Git</b><b><img src="assets/icons/whatsapp.svg" alt="" loading="lazy">WhatsApp API</b><b><img src="assets/icons/googlesheets.svg" alt="" loading="lazy">Google Sheets</b><b><span class="tool-symbol">∑</span>Matemáticas</b><b><span class="tool-symbol">↔</span>APIs</b></div></div></section>
+    <section id="sobre-mi" class="about wrap section-space"><div class="section-top"><div><span class="eyebrow">03 / SOBRE MÍ</span><h2>Curiosidad técnica,<br>criterio de producto.</h2></div><p class="about-copy">Estudio Matemáticas Aplicadas y Ciencias de la Computación en la Universidad del Rosario y exploro cómo la inteligencia artificial puede transformar procesos comerciales. Combino pensamiento matemático, desarrollo de software y automatización para traducir necesidades de usuarios en soluciones utilizables, con decisiones técnicas que responden a objetivos de negocio.</p></div><div class="tool-row kinetic-tools"><div class="stack-heading"><span>ÁREAS Y HERRAMIENTAS</span><button type="button" class="outline-button" data-marquee-toggle hidden>Pausar movimiento</button></div><div class="marquee-row"><div class="marquee-track"><div class="marquee-items"><b><img src="assets/icons/python.svg" alt="" loading="lazy">Python</b><b><img src="assets/icons/n8n.svg" alt="" loading="lazy">n8n</b><b><img src="assets/icons/javascript.svg" alt="" loading="lazy">JavaScript</b><b><img src="assets/icons/claude.svg" alt="" loading="lazy">Claude</b><b><img src="assets/icons/postgresql.svg" alt="" loading="lazy">SQL / Data</b></div></div></div><div class="marquee-row"><div class="marquee-track"><div class="marquee-items"><b><img src="assets/icons/git.svg" alt="" loading="lazy">Git</b><b><img src="assets/icons/whatsapp.svg" alt="" loading="lazy">WhatsApp API</b><b><img src="assets/icons/googlesheets.svg" alt="" loading="lazy">Google Sheets</b><b><span class="tool-symbol">∑</span>Matemáticas</b><b><span class="tool-symbol">↔</span>APIs</b></div></div></div></div></section>
 
-    <section id="contacto" class="contact-section"><div class="wrap contact-inner"><div><span class="eyebrow">04 / CONTACTO</span><h2>¿Tienes un problema<br>que valga la pena resolver?</h2></div><div class="contact-actions"><a class="contact-email magnetic" href="mailto:valemf0911@gmail.com">valemf0911@gmail.com <span>↗</span></a><button class="copy-button magnetic" type="button" data-copy="valemf0911@gmail.com"><span class="copy-words"><span class="copy-default">Copiar correo <span aria-hidden="true">▢</span></span><span class="copy-success" aria-hidden="true">Copiado ✓</span></span></button><a class="github-link" href="https://github.com/Vale0911" target="_blank" rel="noopener noreferrer">GitHub ↗</a><a class="github-link" href="https://www.linkedin.com/in/valentina-mesa-fajardo-3b1a982b3/" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a></div></div></section>
+    <section id="contacto" class="contact-section"><div class="wrap contact-inner"><div><span class="eyebrow">04 / CONTACTO</span><h2>¿Tienes un problema<br>que valga la pena resolver?</h2></div><div class="contact-actions"><a class="contact-email magnetic" href="mailto:valemf0911@gmail.com">valemf0911@gmail.com <span>↗</span></a><button class="copy-button magnetic" type="button" data-cursor="Copiar" data-copy="valemf0911@gmail.com"><span class="copy-words"><span class="copy-default">Copiar correo <span aria-hidden="true">▢</span></span><span class="copy-success" aria-hidden="true">Copiado ✓</span></span></button><a class="github-link" href="https://github.com/Vale0911" target="_blank" rel="noopener noreferrer">GitHub ↗</a><a class="github-link" href="https://www.linkedin.com/in/valentina-mesa-fajardo-3b1a982b3/" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a></div></div></section>
   </main>
   <footer class="wrap footer"><span>© 2026 Valentina Mesa</span><a href="#top">Volver arriba ↑</a></footer>
+  <dialog id="workflow-drawer" class="workflow-drawer" aria-labelledby="drawer-title" data-lenis-prevent>
+    <header class="drawer-header"><div><p class="eyebrow">Caso 01 · Arquitectura</p><h2 id="drawer-title">Workflow de 30 nodos</h2></div><form method="dialog"><button type="submit" class="outline-button" autofocus>Cerrar <span aria-hidden="true">×</span></button></form></header>
+    <div class="drawer-body" data-lenis-prevent><button id="run-flow" class="outline-button" type="button">Ejecutar recorrido <span>↗</span></button><div class="architecture-shell"><div class="architecture-main"><div class="architecture-legend"><span><i class="legend-entry"></i> Entrada</span><span><i class="legend-ai"></i> IA y lógica</span><span><i class="legend-data"></i> Datos e integración</span><span><i class="legend-human"></i> Control</span></div><div id="workflow-map" class="workflow-map" aria-label="Mapa interactivo de nodos del workflow"></div></div><aside class="node-panel" aria-live="polite"><span class="panel-kicker" id="node-kind">COMPONENTE / ENTRADA</span><h3 id="node-title">Webhook de WhatsApp</h3><p id="node-description">Recibe eventos entrantes desde WhatsApp Cloud API y separa la verificación de suscripción de los mensajes.</p><div class="panel-detail"><span>RESPONSABILIDAD</span><p id="node-responsibility">Punto de entrada del sistema.</p></div><div class="panel-detail"><span>DECISIÓN DE DISEÑO</span><p id="node-decision">Responder las verificaciones y confirmar la recepción del webhook sin mezclarlo con el procesamiento de mensajes.</p></div></aside></div>
+
+      <a class="solid-button" href="project.html#arquitectura">Ver arquitectura en el caso <span aria-hidden="true">↗</span></a>
+    </div>
+  </dialog>
   <div class="toast" role="status" aria-live="polite"></div>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
-  <script defer src="app.js?v=5"></script>
-  <script defer src="editorial.js"></script>
-</body></html>
+  <script defer src="https://cdn.jsdelivr.net/npm/lenis@1.3.11/dist/lenis.min.js"></script>
+  <script defer src="app.js?v=6"></script>
+  <script defer src="editorial.js?v=6"></script>
+<script defer src="dual.js"></script></body></html>

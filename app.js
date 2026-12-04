@@ -260,6 +260,7 @@ function initWorkflow() {
      selectNode(button.dataset.node);
    });
  }
+ map.closest('dialog')?.addEventListener('close', () => stop());
  zoom(1);selectNode('webhook');
 }
 initWorkflow();

@@ -100,49 +100,6 @@
     }
   }
 
-  function setupPillars() {
-    const panel = document.querySelector('.pillars');
-    if (!panel) return;
-    const steps = selectAll('details', panel);
-    let scrollStep;
-    let pointerStep;
-    let focusStep;
-    function paint() {
-      const active = focusStep || pointerStep || scrollStep || steps.find(step => step.open);
-      for (const step of steps) step.classList.toggle('is-active', step === active);
-      panel.classList.toggle('has-active', Boolean(active));
-    }
-    for (const step of steps) {
-      step.addEventListener('toggle', () => {
-        if (step.open) scrollStep = null;
-        paint();
-      });
-      step.addEventListener('pointerenter', () => {
-        if (finePointer.matches) pointerStep = step;
-        paint();
-      });
-      step.addEventListener('focusin', () => { focusStep = step; paint(); });
-    }
-    panel.addEventListener('pointerleave', () => { pointerStep = null; paint(); });
-    panel.addEventListener('focusout', event => {
-      focusStep = event.relatedTarget?.closest('details');
-      paint();
-    });
-
-    const band = new Set();
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) band.add(entry.target);
-        else band.delete(entry.target);
-      }
-      const current = steps.find(step => band.has(step.querySelector('summary')));
-      scrollStep = current || scrollStep;
-      paint();
-    }, { rootMargin: '-47% 0px -45% 0px' });
-    for (const step of steps) observer.observe(step.querySelector('summary'));
-    paint();
-  }
-
   function revealHeading(heading) {
     const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
     const originals = [];
@@ -210,7 +167,7 @@
   }
 
   function setupReveals() {
-    const targets = selectAll('h1,h2,.bento-fact strong,.fact strong');
+    const targets = selectAll('h1,h2:not(#drawer-title),.bento-fact strong,.fact strong');
     function reveal(target) {
       if (reducedMotion.matches) return;
       if (target.matches('h1,h2')) revealHeading(target);
@@ -236,6 +193,5 @@
   setupReadingProgress();
   setupTopography();
   setupLenses();
-  setupPillars();
   document.fonts.ready.then(setupReveals);
 })();
